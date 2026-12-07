@@ -4,19 +4,43 @@ import { Input } from './Input.js';
 import { Player } from './Player.js';
 import { Spawner } from './Spawner.js';
 import { circlesOverlap } from './math.js';
+import { loadBest, saveBest } from './Storage.js';
+import * as ui from './ui.js';
+
+// 게임 상태(state machine)
+//   title ──클릭──▶ playing ◀──ESC──▶ paused
+//                     │                  │
+//                  체력 0                R
+//                     ▼                  ▼
+//                  gameover ──클릭/R──▶ playing
+const RESTART_DELAY = 0.6; // 게임오버 직후 연사 클릭으로 바로 재시작되는 것 방지
 
 export class Game {
   constructor(canvas) {
     this.viewport = new Viewport(canvas);
     this.ctx = this.viewport.ctx;
     this.input = new Input(canvas, this.viewport);
+    this.best = loadBest();
     this.lastTime = 0;
     this.loop = this.loop.bind(this);
-    this.reset();
+
+    this.resetRun();
+    this.setState('title');
+
+    // 탭을 벗어나거나 창이 포커스를 잃으면 자동 일시정지
+    const autoPause = () => {
+      if (this.state === 'playing') this.setState('paused');
+    };
+    window.addEventListener('blur', autoPause);
+    document.addEventListener('visibilitychange', () => document.hidden && autoPause());
   }
 
-  reset() {
-    this.state = 'playing'; // 'playing' | 'gameover' (M3에서 title/paused 추가)
+  setState(state) {
+    this.state = state;
+    this.stateTime = 0;
+  }
+
+  resetRun() {
     this.player = new Player(WORLD.width / 2, WORLD.height / 2);
     this.bullets = [];
     this.enemies = [];
@@ -24,10 +48,20 @@ export class Game {
     this.elapsed = 0;
     this.killScore = 0;
     this.kills = 0;
+    this.isNewRecord = false;
+  }
+
+  startRun() {
+    this.resetRun();
+    this.setState('playing');
   }
 
   get score() {
     return this.killScore + Math.floor(this.elapsed) * SCORE.perSecond;
+  }
+
+  get canRestart() {
+    return this.stateTime >= RESTART_DELAY;
   }
 
   start() {
@@ -49,11 +83,34 @@ export class Game {
   }
 
   update(dt) {
-    if (this.state === 'gameover') {
-      if (this.input.wasPressed('KeyR')) this.reset();
-      return;
-    }
+    const { input } = this;
+    this.stateTime += dt;
 
+    switch (this.state) {
+      case 'title':
+        if (input.mouseClicked || input.wasPressed('Enter') || input.wasPressed('Space')) this.startRun();
+        break;
+
+      case 'playing':
+        if (input.wasPressed('Escape')) {
+          this.setState('paused');
+          break;
+        }
+        this.updateRun(dt);
+        break;
+
+      case 'paused':
+        if (input.wasPressed('Escape')) this.setState('playing');
+        else if (input.wasPressed('KeyR')) this.startRun();
+        break;
+
+      case 'gameover':
+        if (this.canRestart && (input.mouseClicked || input.wasPressed('KeyR'))) this.startRun();
+        break;
+    }
+  }
+
+  updateRun(dt) {
     this.elapsed += dt;
 
     this.bullets.push(...this.player.update(dt, this.input));
@@ -67,7 +124,17 @@ export class Game {
     this.bullets = this.bullets.filter((b) => !b.dead);
     this.enemies = this.enemies.filter((e) => !e.dead);
 
-    if (!this.player.alive) this.state = 'gameover';
+    if (!this.player.alive) this.endRun();
+  }
+
+  endRun() {
+    const score = this.score;
+    if (score > this.best) {
+      this.best = score;
+      this.isNewRecord = true;
+      saveBest(score);
+    }
+    this.setState('gameover');
   }
 
   handleCollisions() {
@@ -82,11 +149,9 @@ export class Game {
       }
     }
 
-    // 적 → 플레이어
+    // 적 → 플레이어 (무적 시간 처리는 Player가 담당)
     for (const e of this.enemies) {
-      if (!e.dead && circlesOverlap(e, this.player) && this.player.takeHit()) {
-        break;
-      }
+      if (!e.dead && circlesOverlap(e, this.player) && this.player.takeHit()) break;
     }
   }
 
@@ -96,45 +161,30 @@ export class Game {
   }
 
   render() {
-    const { ctx } = this;
+    const { ctx, state } = this;
     this.viewport.applyTransform();
 
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
     this.drawGrid(ctx);
 
+    if (state === 'title') return this.renderOverlay(ui.drawTitle, true);
+
+    // playing / paused / gameover: 월드 위에 UI를 겹친다
     for (const e of this.enemies) e.draw(ctx);
     for (const b of this.bullets) b.draw(ctx);
-    this.player.draw(ctx);
+    if (state !== 'gameover') this.player.draw(ctx);
+    ui.drawHud(ctx, this);
 
-    this.drawHud(ctx);
-    if (this.state === 'gameover') this.drawGameOver(ctx);
+    if (state === 'paused') return this.renderOverlay(ui.drawPaused, false);
+    if (state === 'gameover') return this.renderOverlay(ui.drawGameOver, true);
 
     this.drawCrosshair(ctx);
   }
 
-  // 임시 HUD (M3에서 정식 UI로 교체)
-  drawHud(ctx) {
-    ctx.fillStyle = '#cfefff';
-    ctx.font = '16px monospace';
-    ctx.textBaseline = 'top';
-    ctx.textAlign = 'left';
-    ctx.fillText(`HP ${'♥'.repeat(this.player.hp)}`, 16, 14);
-    ctx.fillText(`SCORE ${this.score}`, 16, 36);
-    ctx.fillText(`TIME ${this.elapsed.toFixed(1)}s`, 16, 58);
-  }
-
-  drawGameOver(ctx) {
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-    ctx.fillStyle = '#ff3bd4';
-    ctx.font = 'bold 48px monospace';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('SIGNAL LOST', WORLD.width / 2, WORLD.height / 2 - 20);
-    ctx.fillStyle = '#cfefff';
-    ctx.font = '18px monospace';
-    ctx.fillText(`SCORE ${this.score}  ·  R 로 재시작`, WORLD.width / 2, WORLD.height / 2 + 30);
+  renderOverlay(drawFn, showCursor) {
+    drawFn(this.ctx, this);
+    if (showCursor) this.drawCrosshair(this.ctx);
   }
 
   drawGrid(ctx) {

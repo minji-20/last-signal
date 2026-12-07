@@ -4,6 +4,10 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LAST SIGNAL</title>
+  <meta name="description" content="네온 탑뷰 생존 슈팅 게임. 끊기기 전까지, 버텨라." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&display=swap" rel="stylesheet" />
   <style>
     html, body {
       margin: 0;
@@ -21,10 +25,32 @@
       cursor: none;
       /* 크기는 Viewport.js가 창 크기에 맞춰 설정한다 */
     }
+    /* 터치 전용 기기 안내: 세로 휴대폰에서는 캔버스가 너무 작아져 HTML로 표시 */
+    #mobile-notice {
+      display: none;
+      padding: 24px;
+      text-align: center;
+      color: #cfefff;
+      font: 17px/1.6 'Segoe UI', 'Malgun Gothic', sans-serif;
+    }
+    #mobile-notice h1 {
+      margin: 0 0 20px;
+      font: 700 34px 'Orbitron', sans-serif;
+      color: #22e5ff;
+      text-shadow: 0 0 18px #22e5ff;
+    }
+    #mobile-notice strong { color: #fff; }
+    body.touch-only canvas { display: none; }
+    body.touch-only #mobile-notice { display: block; }
   </style>
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="mobile-notice">
+    <h1>LAST SIGNAL</h1>
+    <p>키보드와 마우스로 플레이하는 게임이에요.</p>
+    <p><strong>PC에서 이 링크를 열어주세요 🖥️</strong></p>
+  </div>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
