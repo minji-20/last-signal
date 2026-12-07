@@ -54,6 +54,8 @@ export function drawHud(ctx, game) {
     heart(ctx, 30 + i * 30, 30, 22, i < game.player.hp);
   }
 
+  if (game.sound.muted) drawSoundState(ctx, game);
+
   // 활성 버프: 이름 + 남은 시간 막대
   let y = 58;
   for (const [type, remaining] of Object.entries(game.player.buffs)) {
@@ -82,6 +84,7 @@ export function drawTitle(ctx, game) {
     ['마우스', '조준'],
     ['클릭 (누르고 있기)', '발사'],
     ['ESC', '일시정지'],
+    ['M', '소리 켜기/끄기'],
   ];
   lines.forEach(([key, desc], i) => {
     const y = CY + 18 + i * 26;
@@ -89,6 +92,7 @@ export function drawTitle(ctx, game) {
     text(ctx, desc, CX + 12, y, { size: 15, align: 'left' });
   });
 
+  drawSoundState(ctx, game);
   if (blinkOn(game.stateTime)) {
     text(ctx, '클릭해서 시작', CX, CY + 150, { size: 20, weight: 'bold', color: '#eaffff', glow: 10 });
   }
@@ -97,8 +101,18 @@ export function drawTitle(ctx, game) {
   }
 }
 
-export function drawPaused(ctx) {
+// 오른쪽 아래 소리 상태 표시 (꺼져 있을 때 더 눈에 띄게)
+function drawSoundState(ctx, game) {
+  const muted = game.sound.muted;
+  text(ctx, muted ? 'SOUND OFF  [M]' : 'SOUND ON  [M]', WORLD.width - 16, WORLD.height - 16, {
+    size: 11, font: DISPLAY, align: 'right',
+    color: muted ? 'rgba(255, 59, 107, 0.8)' : 'rgba(207, 239, 255, 0.35)',
+  });
+}
+
+export function drawPaused(ctx, game) {
   dim(ctx, 0.55);
+  drawSoundState(ctx, game);
   text(ctx, 'PAUSED', CX, CY - 20, { size: 48, font: DISPLAY, weight: 'bold', color: '#22e5ff', glow: 18 });
   text(ctx, 'ESC 계속   ·   R 처음부터', CX, CY + 34, { size: 17 });
 }

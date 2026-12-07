@@ -5,6 +5,7 @@ import { Player } from './Player.js';
 import { Spawner } from './Spawner.js';
 import { Item } from './Item.js';
 import { Particles } from './Particles.js';
+import { Sound } from './Sound.js';
 import { circlesOverlap, weightedPick } from './math.js';
 import { loadBest, saveBest } from './Storage.js';
 import * as ui from './ui.js';
@@ -23,6 +24,7 @@ export class Game {
     this.ctx = this.viewport.ctx;
     this.input = new Input(canvas, this.viewport);
     this.particles = new Particles();
+    this.sound = new Sound();
     this.best = loadBest();
     this.lastTime = 0;
     this.loop = this.loop.bind(this);
@@ -59,8 +61,10 @@ export class Game {
   }
 
   startRun() {
+    this.sound.unlock(); // 시작은 항상 클릭/키 입력 직후이므로 여기서 오디오를 연다
     this.resetRun();
     this.setState('playing');
+    this.sound.play('start');
   }
 
   get score() {
@@ -92,6 +96,8 @@ export class Game {
   update(dt) {
     const { input } = this;
     this.stateTime += dt;
+
+    if (input.wasPressed('KeyM')) this.sound.toggleMute();
 
     switch (this.state) {
       case 'title':
@@ -128,7 +134,11 @@ export class Game {
   updateRun(dt) {
     this.elapsed += dt;
 
-    this.bullets.push(...this.player.update(dt, this.input));
+    const shots = this.player.update(dt, this.input);
+    if (shots.length) {
+      this.bullets.push(...shots);
+      this.sound.play('shoot'); // 3갈래여도 발사 1회 = 소리 1번
+    }
     this.enemies.push(...this.spawner.update(dt, this.elapsed));
 
     for (const b of this.bullets) b.update(dt);
@@ -148,6 +158,7 @@ export class Game {
     const p = this.player;
     this.particles.burst(p.x, p.y, PLAYER.color, 60, 360, 3.5);
     this.shake = FX.shakeOnHit * 1.5;
+    this.sound.play('gameover');
 
     const score = this.score;
     if (score > this.best) {
@@ -166,7 +177,10 @@ export class Game {
         if (e.dead || !circlesOverlap(b, e)) continue;
         b.dead = true;
         if (e.takeDamage(b.damage)) this.onEnemyKilled(e);
-        else this.particles.burst(b.x, b.y, e.def.color, 3, 120, 2);
+        else {
+          this.particles.burst(b.x, b.y, e.def.color, 3, 120, 2);
+          this.sound.play('hit');
+        }
         break;
       }
     }
@@ -193,6 +207,8 @@ export class Game {
     this.shake = FX.shakeOnHit;
     this.hurtFlash = FX.hurtFlashTime;
     this.particles.burst(p.x, p.y, '#ff3b6b', 18, 260);
+    // 마지막 체력이 깎인 경우는 gameover 소리가 대신 난다
+    if (p.alive) this.sound.play('hurt');
   }
 
   onEnemyKilled(enemy) {
@@ -202,6 +218,7 @@ export class Game {
     const big = enemy.type === 'tank';
     this.particles.burst(enemy.x, enemy.y, enemy.def.color, big ? 34 : 14, big ? 300 : 220, big ? 3.5 : 2.5);
     if (big) this.shake = Math.max(this.shake, FX.shakeOnTankKill);
+    this.sound.play(big ? 'bigKill' : 'kill');
 
     if (Math.random() < DROP_CHANCE[enemy.type]) this.dropItem(enemy.x, enemy.y);
   }
@@ -232,6 +249,7 @@ export class Game {
       this.particles.floatText(p.x, p.y - 24, label, color);
     }
     this.particles.burst(item.x, item.y, color, 10, 160);
+    this.sound.play('pickup');
   }
 
   render() {

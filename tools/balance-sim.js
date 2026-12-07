@@ -7,6 +7,8 @@
 // 봇은 "가장 가까운 적을 완벽 조준 + 주변 적에게서 멀어지기 + 아이템 쪽으로 약간 이동".
 // 조준과 반응이 사람보다 훨씬 좋으므로, 봇 생존 시간은 '사람이 도달할 수 있는 상한' 정도로 해석한다.
 
+import { saveBest } from '../src/Storage.js';
+
 function createBot(game) {
   return {
     aim: { x: 0, y: 0 },
@@ -56,6 +58,9 @@ function createBot(game) {
 
 export function runBalanceSim(game, { runs = 12, maxTime = 600 } = {}) {
   const realInput = game.input;
+  const realSound = game.sound;
+  game.sound = { unlock() {}, play() {}, muted: true }; // 시뮬레이션 중엔 무음
+  const realBest = game.best;
   const results = [];
   const dt = 1 / 60;
 
@@ -70,6 +75,10 @@ export function runBalanceSim(game, { runs = 12, maxTime = 600 } = {}) {
   }
 
   game.input = realInput;
+  game.sound = realSound;
+  // 봇 기록이 실제 최고 기록을 덮어쓰지 않도록 원래 값으로 복구
+  game.best = realBest;
+  saveBest(realBest);
   game.setState('title');
 
   const times = results.map((r) => r.time).sort((a, b) => a - b);
