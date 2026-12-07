@@ -13,6 +13,11 @@ export class Spawner {
     return min + (start - min) * Math.exp(-elapsed / decay);
   }
 
+  speedMultiplier(elapsed) {
+    const { perSecond, max } = SPAWN.speedRamp;
+    return Math.min(max, 1 + elapsed * perSecond);
+  }
+
   currentWeights(elapsed) {
     let weights = SPAWN.phases[0].weights;
     for (const phase of SPAWN.phases) {
@@ -29,7 +34,9 @@ export class Spawner {
       this.timer += this.currentInterval(elapsed);
       const type = weightedPick(this.currentWeights(elapsed));
       const { x, y } = this.randomEdgePoint();
-      spawned.push(new Enemy(type, x, y));
+      const enemy = new Enemy(type, x, y);
+      enemy.speed *= this.speedMultiplier(elapsed);
+      spawned.push(enemy);
     }
     return spawned;
   }

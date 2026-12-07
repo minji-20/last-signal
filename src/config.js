@@ -37,7 +37,10 @@ export const SPAWN = {
     { from: 60, weights: { basic: 3, runner: 2, tank: 1 } },
   ],
   // 스폰 간격: start에서 시작해 min으로 지수적으로 수렴 (decay초 지나면 차이가 약 37%로)
-  interval: { start: 1.1, min: 0.22, decay: 80 },
+  interval: { start: 0.9, min: 0.12, decay: 90 },
+  // 후반 난이도: 시간이 지날수록 적 이동 속도가 선형으로 증가 (상한 있음)
+  // → 스폰 간격이 바닥에 닿은 뒤에도 난이도가 계속 오르게 해 '무한히 버티는 판'을 막는다
+  speedRamp: { perSecond: 1 / 150, max: 3.0 },
   edgeMargin: 30,      // 화면 밖 몇 px에서 등장할지
 };
 
