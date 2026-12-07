@@ -1,9 +1,11 @@
-import { WORLD, COLORS, MAX_DT, SCORE } from './config.js';
+import { WORLD, COLORS, MAX_DT, SCORE, PLAYER, DROP_CHANCE, ITEM_TYPES, FX } from './config.js';
 import { Viewport } from './Viewport.js';
 import { Input } from './Input.js';
 import { Player } from './Player.js';
 import { Spawner } from './Spawner.js';
-import { circlesOverlap } from './math.js';
+import { Item } from './Item.js';
+import { Particles } from './Particles.js';
+import { circlesOverlap, weightedPick } from './math.js';
 import { loadBest, saveBest } from './Storage.js';
 import * as ui from './ui.js';
 
@@ -20,6 +22,7 @@ export class Game {
     this.viewport = new Viewport(canvas);
     this.ctx = this.viewport.ctx;
     this.input = new Input(canvas, this.viewport);
+    this.particles = new Particles();
     this.best = loadBest();
     this.lastTime = 0;
     this.loop = this.loop.bind(this);
@@ -44,11 +47,15 @@ export class Game {
     this.player = new Player(WORLD.width / 2, WORLD.height / 2);
     this.bullets = [];
     this.enemies = [];
+    this.items = [];
+    this.particles.clear();
     this.spawner = new Spawner();
     this.elapsed = 0;
     this.killScore = 0;
     this.kills = 0;
     this.isNewRecord = false;
+    this.shake = 0;
+    this.hurtFlash = 0;
   }
 
   startRun() {
@@ -97,6 +104,7 @@ export class Game {
           break;
         }
         this.updateRun(dt);
+        this.updateEffects(dt);
         break;
 
       case 'paused':
@@ -105,9 +113,16 @@ export class Game {
         break;
 
       case 'gameover':
+        this.updateEffects(dt); // 사망 폭발 이펙트가 끝까지 재생되도록
         if (this.canRestart && (input.mouseClicked || input.wasPressed('KeyR'))) this.startRun();
         break;
     }
+  }
+
+  updateEffects(dt) {
+    this.particles.update(dt);
+    this.shake = Math.max(0, this.shake - FX.shakeDecay * dt);
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt);
   }
 
   updateRun(dt) {
@@ -118,16 +133,22 @@ export class Game {
 
     for (const b of this.bullets) b.update(dt);
     for (const e of this.enemies) e.update(dt, this.player);
+    for (const it of this.items) it.update(dt);
 
     this.handleCollisions();
 
     this.bullets = this.bullets.filter((b) => !b.dead);
     this.enemies = this.enemies.filter((e) => !e.dead);
+    this.items = this.items.filter((it) => !it.dead);
 
     if (!this.player.alive) this.endRun();
   }
 
   endRun() {
+    const p = this.player;
+    this.particles.burst(p.x, p.y, PLAYER.color, 60, 360, 3.5);
+    this.shake = FX.shakeOnHit * 1.5;
+
     const score = this.score;
     if (score > this.best) {
       this.best = score;
@@ -145,19 +166,72 @@ export class Game {
         if (e.dead || !circlesOverlap(b, e)) continue;
         b.dead = true;
         if (e.takeDamage(b.damage)) this.onEnemyKilled(e);
+        else this.particles.burst(b.x, b.y, e.def.color, 3, 120, 2);
         break;
       }
     }
 
     // 적 → 플레이어 (무적 시간 처리는 Player가 담당)
     for (const e of this.enemies) {
-      if (!e.dead && circlesOverlap(e, this.player) && this.player.takeHit()) break;
+      if (!e.dead && circlesOverlap(e, this.player) && this.player.takeHit()) {
+        this.onPlayerHit();
+        break;
+      }
     }
+
+    // 플레이어 → 아이템
+    for (const it of this.items) {
+      if (!it.dead && circlesOverlap(it, this.player)) {
+        it.dead = true;
+        this.applyItem(it);
+      }
+    }
+  }
+
+  onPlayerHit() {
+    const p = this.player;
+    this.shake = FX.shakeOnHit;
+    this.hurtFlash = FX.hurtFlashTime;
+    this.particles.burst(p.x, p.y, '#ff3b6b', 18, 260);
   }
 
   onEnemyKilled(enemy) {
     this.killScore += enemy.def.score;
     this.kills += 1;
+
+    const big = enemy.type === 'tank';
+    this.particles.burst(enemy.x, enemy.y, enemy.def.color, big ? 34 : 14, big ? 300 : 220, big ? 3.5 : 2.5);
+    if (big) this.shake = Math.max(this.shake, FX.shakeOnTankKill);
+
+    if (Math.random() < DROP_CHANCE[enemy.type]) this.dropItem(enemy.x, enemy.y);
+  }
+
+  dropItem(x, y) {
+    // 체력이 가득 차 있으면 회복 아이템은 후보에서 뺀다
+    const weights = {};
+    for (const [type, def] of Object.entries(ITEM_TYPES)) {
+      if (type === 'heal' && this.player.hp >= PLAYER.maxHp) continue;
+      weights[type] = def.weight;
+    }
+    this.items.push(new Item(weightedPick(weights), x, y));
+  }
+
+  applyItem(item) {
+    const p = this.player;
+    const { color, label } = item.def;
+    if (item.type === 'heal') {
+      if (p.heal()) {
+        this.particles.floatText(p.x, p.y - 24, label, color);
+      } else {
+        // 그 사이 체력이 가득 찼다면 점수로 보상
+        this.killScore += SCORE.healWhenFull;
+        this.particles.floatText(p.x, p.y - 24, `+${SCORE.healWhenFull}`, color);
+      }
+    } else {
+      p.addBuff(item.type);
+      this.particles.floatText(p.x, p.y - 24, label, color);
+    }
+    this.particles.burst(item.x, item.y, color, 10, 160);
   }
 
   render() {
@@ -166,14 +240,31 @@ export class Game {
 
     ctx.fillStyle = COLORS.background;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+    if (state === 'title') {
+      this.drawGrid(ctx);
+      return this.renderOverlay(ui.drawTitle, true);
+    }
+
+    // 화면 흔들림: 월드만 흔들고 UI(HUD)는 고정
+    ctx.save();
+    if (this.shake > 0) {
+      ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
+    }
     this.drawGrid(ctx);
-
-    if (state === 'title') return this.renderOverlay(ui.drawTitle, true);
-
-    // playing / paused / gameover: 월드 위에 UI를 겹친다
+    for (const it of this.items) it.draw(ctx);
     for (const e of this.enemies) e.draw(ctx);
     for (const b of this.bullets) b.draw(ctx);
     if (state !== 'gameover') this.player.draw(ctx);
+    this.particles.draw(ctx);
+    ctx.restore();
+
+    // 피격 시 화면 가장자리 붉은 플래시
+    if (this.hurtFlash > 0) {
+      ctx.fillStyle = `rgba(255, 40, 80, ${(this.hurtFlash / FX.hurtFlashTime) * 0.25})`;
+      ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    }
+
     ui.drawHud(ctx, this);
 
     if (state === 'paused') return this.renderOverlay(ui.drawPaused, false);
@@ -192,13 +283,14 @@ export class Game {
     ctx.strokeStyle = COLORS.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x <= WORLD.width; x += s) {
-      ctx.moveTo(x + 0.5, 0);
-      ctx.lineTo(x + 0.5, WORLD.height);
+    // 흔들림 시 가장자리가 비지 않도록 한 칸씩 더 그린다
+    for (let x = -s; x <= WORLD.width + s; x += s) {
+      ctx.moveTo(x + 0.5, -s);
+      ctx.lineTo(x + 0.5, WORLD.height + s);
     }
-    for (let y = 0; y <= WORLD.height; y += s) {
-      ctx.moveTo(0, y + 0.5);
-      ctx.lineTo(WORLD.width, y + 0.5);
+    for (let y = -s; y <= WORLD.height + s; y += s) {
+      ctx.moveTo(-s, y + 0.5);
+      ctx.lineTo(WORLD.width + s, y + 0.5);
     }
     ctx.stroke();
   }

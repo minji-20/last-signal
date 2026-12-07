@@ -43,6 +43,29 @@ export const SPAWN = {
 
 export const SCORE = {
   perSecond: 1,
+  healWhenFull: 50,    // 체력이 가득 찬 상태에서 회복 아이템을 먹으면 대신 주는 점수
+};
+
+// 적 처치 시 아이템 드롭 확률 (적 종류별)
+export const DROP_CHANCE = { basic: 0.08, runner: 0.1, tank: 0.45 };
+
+export const ITEM = {
+  radius: 10,
+  lifetime: 9,         // 바닥에 남아 있는 시간(초). 마지막 2초는 깜빡임
+  pickupBonus: 8,      // 줍기 판정을 살짝 넉넉하게
+};
+
+export const ITEM_TYPES = {
+  heal:   { weight: 2, color: '#3bff8a', label: '+1 HP' },
+  rapid:  { weight: 3, color: '#ffe14d', label: 'RAPID', duration: 10, fireIntervalMult: 0.45 },
+  triple: { weight: 3, color: '#5b8cff', label: 'TRIPLE', duration: 10, spread: 0.2 },
+};
+
+export const FX = {
+  shakeOnHit: 12,       // 피격 시 화면 흔들림 세기(px)
+  shakeOnTankKill: 6,
+  shakeDecay: 40,       // 초당 감소량
+  hurtFlashTime: 0.25,
 };
 
 export const BULLET = {

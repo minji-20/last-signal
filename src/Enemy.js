@@ -60,6 +60,12 @@ export class Enemy {
       default:
         ctx.arc(0, 0, r, 0, Math.PI * 2);
     }
+    // 저렴한 glow: shadowBlur(적이 많으면 무거움) 대신 굵고 옅은 선을 먼저 깔고 얇은 선을 덧그린다
+    ctx.globalAlpha = 0.22;
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
     // 탱커는 남은 체력을 안쪽 채움으로 표시

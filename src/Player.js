@@ -1,4 +1,4 @@
-import { PLAYER, WORLD } from './config.js';
+import { PLAYER, WORLD, ITEM_TYPES } from './config.js';
 import { Bullet } from './Bullet.js';
 import { clamp } from './math.js';
 
@@ -11,6 +11,8 @@ export class Player {
     this.fireCooldown = 0;
     this.hp = PLAYER.maxHp;
     this.invuln = 0;
+    // 시간제 버프: 남은 시간(초). 0이면 비활성
+    this.buffs = { rapid: 0, triple: 0 };
   }
 
   get alive() {
@@ -25,6 +27,18 @@ export class Player {
     return true;
   }
 
+  // 회복 성공 시 true, 이미 가득 찼으면 false
+  heal() {
+    if (this.hp >= PLAYER.maxHp) return false;
+    this.hp += 1;
+    return true;
+  }
+
+  // 같은 버프를 다시 먹으면 시간이 갱신된다 (누적 X)
+  addBuff(type) {
+    this.buffs[type] = ITEM_TYPES[type].duration;
+  }
+
   // 새로 발사된 총알 배열을 반환한다. 총알 목록 관리는 Game의 책임.
   update(dt, input) {
     const move = input.getMoveAxis();
@@ -33,10 +47,12 @@ export class Player {
 
     this.aimAngle = Math.atan2(input.aim.y - this.y, input.aim.x - this.x);
     this.invuln = Math.max(0, this.invuln - dt);
+    for (const k in this.buffs) this.buffs[k] = Math.max(0, this.buffs[k] - dt);
 
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     if (input.isFiring() && this.fireCooldown === 0) {
-      this.fireCooldown = PLAYER.fireInterval;
+      const mult = this.buffs.rapid > 0 ? ITEM_TYPES.rapid.fireIntervalMult : 1;
+      this.fireCooldown = PLAYER.fireInterval * mult;
       return this.fire();
     }
     return [];
@@ -46,7 +62,9 @@ export class Player {
     const muzzle = this.radius + 6;
     const bx = this.x + Math.cos(this.aimAngle) * muzzle;
     const by = this.y + Math.sin(this.aimAngle) * muzzle;
-    return [new Bullet(bx, by, this.aimAngle)];
+    const spread = ITEM_TYPES.triple.spread;
+    const angles = this.buffs.triple > 0 ? [-spread, 0, spread] : [0];
+    return angles.map((a) => new Bullet(bx, by, this.aimAngle + a));
   }
 
   draw(ctx) {
@@ -67,10 +85,13 @@ export class Player {
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // 총구 (조준 방향 표시)
+    // 총구 (조준 방향 표시). 3갈래 버프 중엔 총구도 3개
     ctx.beginPath();
-    ctx.moveTo(this.radius * 0.4, 0);
-    ctx.lineTo(this.radius + 8, 0);
+    const barrels = this.buffs.triple > 0 ? [-0.35, 0, 0.35] : [0];
+    for (const a of barrels) {
+      ctx.moveTo(Math.cos(a) * this.radius * 0.4, Math.sin(a) * this.radius * 0.4);
+      ctx.lineTo(Math.cos(a) * (this.radius + 8), Math.sin(a) * (this.radius + 8));
+    }
     ctx.stroke();
 
     ctx.restore();

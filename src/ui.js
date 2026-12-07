@@ -1,4 +1,4 @@
-import { WORLD, PLAYER } from './config.js';
+import { WORLD, PLAYER, ITEM_TYPES } from './config.js';
 
 // 화면(UI) 그리기 전담. 게임 상태를 읽기만 하고 바꾸지 않는다.
 
@@ -52,6 +52,19 @@ function heart(ctx, x, y, s, filled) {
 export function drawHud(ctx, game) {
   for (let i = 0; i < PLAYER.maxHp; i++) {
     heart(ctx, 30 + i * 30, 30, 22, i < game.player.hp);
+  }
+
+  // 활성 버프: 이름 + 남은 시간 막대
+  let y = 58;
+  for (const [type, remaining] of Object.entries(game.player.buffs)) {
+    if (remaining <= 0) continue;
+    const def = ITEM_TYPES[type];
+    text(ctx, def.label, 18, y, { size: 11, font: DISPLAY, align: 'left', color: def.color });
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.fillRect(80, y - 3, 70, 6);
+    ctx.fillStyle = def.color;
+    ctx.fillRect(80, y - 3, 70 * (remaining / def.duration), 6);
+    y += 18;
   }
   text(ctx, String(game.score), CX, 30, { size: 26, font: DISPLAY, weight: 'bold', glow: 8, color: '#eaffff' });
   text(ctx, `${game.elapsed.toFixed(1)}s`, WORLD.width - 20, 24, { size: 16, font: DISPLAY, align: 'right' });
