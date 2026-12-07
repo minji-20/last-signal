@@ -20,8 +20,6 @@ export const PLAYER = {
   color: '#22e5ff',
   maxHp: 3,
   invulnTime: 1.0,     // 피격 후 무적 시간(초)
-  knockbackRadius: 120, // 피격 시 이 반경 안의 적을
-  knockbackDistance: 150, // 이만큼 밀어낸다 (기본형 기준 약 1.5초 거리 → 무적 1초보다 길게)
 };
 
 // 적 종류는 데이터로만 정의한다. 새 적 = 항목 하나 추가.

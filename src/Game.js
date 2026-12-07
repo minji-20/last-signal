@@ -1,4 +1,4 @@
-import { WORLD, COLORS, MAX_DT, SCORE, PLAYER } from './config.js';
+import { WORLD, COLORS, MAX_DT, SCORE } from './config.js';
 import { Viewport } from './Viewport.js';
 import { Input } from './Input.js';
 import { Player } from './Player.js';
@@ -85,22 +85,8 @@ export class Game {
     // 적 → 플레이어
     for (const e of this.enemies) {
       if (!e.dead && circlesOverlap(e, this.player) && this.player.takeHit()) {
-        this.knockbackEnemies();
         break;
       }
-    }
-  }
-
-  // 피격 시 주변 적을 밀어내, 붙어 있는 적 하나에 연속으로 체력이 깎이지 않게 한다.
-  knockbackEnemies() {
-    const p = this.player;
-    for (const e of this.enemies) {
-      const dx = e.x - p.x;
-      const dy = e.y - p.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      if (dist > PLAYER.knockbackRadius) continue;
-      e.x += (dx / dist) * PLAYER.knockbackDistance;
-      e.y += (dy / dist) * PLAYER.knockbackDistance;
     }
   }
 
