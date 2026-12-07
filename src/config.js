@@ -18,6 +18,33 @@ export const PLAYER = {
   speed: 260,          // px/s
   fireInterval: 0.12,  // 초당 약 8발
   color: '#22e5ff',
+  maxHp: 3,
+  invulnTime: 1.0,     // 피격 후 무적 시간(초)
+  knockbackRadius: 120, // 피격 시 이 반경 안의 적을
+  knockbackDistance: 150, // 이만큼 밀어낸다 (기본형 기준 약 1.5초 거리 → 무적 1초보다 길게)
+};
+
+// 적 종류는 데이터로만 정의한다. 새 적 = 항목 하나 추가.
+export const ENEMY_TYPES = {
+  basic: { radius: 13, speed: 95,  hp: 2, score: 10, color: '#ff3bd4', shape: 'circle' },
+  runner: { radius: 10, speed: 175, hp: 1, score: 15, color: '#ffa024', shape: 'triangle' },
+  tank:  { radius: 22, speed: 55,  hp: 9, score: 30, color: '#ff4040', shape: 'square' },
+};
+
+// 시간 기반 난이도: 경과 시간(from, 초)에 따라 등장 가중치가 바뀐다.
+export const SPAWN = {
+  phases: [
+    { from: 0,  weights: { basic: 1 } },
+    { from: 30, weights: { basic: 3, runner: 2 } },
+    { from: 60, weights: { basic: 3, runner: 2, tank: 1 } },
+  ],
+  // 스폰 간격: start에서 시작해 min으로 지수적으로 수렴 (decay초 지나면 차이가 약 37%로)
+  interval: { start: 1.1, min: 0.22, decay: 80 },
+  edgeMargin: 30,      // 화면 밖 몇 px에서 등장할지
+};
+
+export const SCORE = {
+  perSecond: 1,
 };
 
 export const BULLET = {
